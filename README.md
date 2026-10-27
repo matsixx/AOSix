@@ -53,7 +53,7 @@ Open the in-game configuration manager (F12) or edit `BepInEx/config/com.matsix.
 | Setting | Default | What it does |
 |---|---|---|
 | Enabled | On | Off gives you the game's own AO back. |
-| Intensity | 1.5 | AO strength. 1 is physically based. Higher darkens contact shadows more. |
+| Intensity | 0.7 | AO strength. 1 is physically based. Higher darkens contact shadows more. |
 | Radius | 1 | How far the occlusion reaches, in metres. |
 | Thickness | 0.5 | How thick an occluder is assumed to be, in metres. Lower lets light pass behind thin things like grass, poles and railings. |
 | Max Screen Radius | 50 | Cap on the radius as a percentage of screen height. Keeps close objects sampling their own features. |

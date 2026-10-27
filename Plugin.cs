@@ -5,7 +5,7 @@ using BepInEx.Logging;
 
 namespace AOSix
 {
-    [BepInPlugin("com.matsix.aosix", "AOSix", "2.0.0")]
+    [BepInPlugin("com.matsix.aosix", "AOSix", "2.0.1")]
     public class Plugin : BaseUnityPlugin
     {
         public static ManualLogSource MyLog;
