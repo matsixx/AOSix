@@ -6,7 +6,8 @@
     <AssemblyName>AOSix</AssemblyName>
     <Nullable>disable</Nullable>
     <Authors>matsix</Authors>
-    <AssemblyVersion>2.0.1</AssemblyVersion>
+    <Copyright>Copyright (C) 2026 matsix. Licensed under the GNU GPL v3.</Copyright>
+    <AssemblyVersion>2.0.2</AssemblyVersion>
     <FileVersion>$(AssemblyVersion)</FileVersion>
     <Version>$(AssemblyVersion)</Version>
     <Configurations>Debug;Release</Configurations>

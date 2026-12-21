@@ -1,3 +1,11 @@
+// AOSix - ambient occlusion for Single Player Tarkov
+// Copyright (C) 2026 matsix
+//
+// This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+// License version 3 as published by the Free Software Foundation. It is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+// See LICENSE.txt for the full license, or <https://www.gnu.org/licenses/>.
+
 using AOSix.Source;
 using EFT.CameraControl;
 using EFT.Settings.Graphics;
@@ -44,6 +52,24 @@ namespace AOSix.Patches
         public static void Reapply()
         {
             if (_last != null) _last.SetSSAO(_lastMode);
+        }
+    }
+
+    // The scope's camera (made by the game for the optic, mono in VR too): AOSix on it as well ("AO In Scopes" is
+    // checked each frame by the renderer). The game copies the main camera's scattering, fog and post effects onto it,
+    // but no AO.
+    internal class OpticCameraAwakePatch : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod()
+        {
+            return AccessTools.Method(typeof(OpticComponentUpdater), nameof(OpticComponentUpdater.Awake));
+        }
+
+        [PatchPostfix]
+        private static void Postfix(OpticComponentUpdater __instance)
+        {
+            if (__instance == null || __instance.GetComponent<Camera>() == null || __instance.GetComponent<AoRenderer>() != null) return;
+            __instance.gameObject.AddComponent<AoRenderer>().Scope = true;
         }
     }
 

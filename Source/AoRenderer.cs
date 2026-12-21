@@ -1,3 +1,11 @@
+// AOSix - ambient occlusion for Single Player Tarkov
+// Copyright (C) 2026 matsix
+//
+// This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+// License version 3 as published by the Free Software Foundation. It is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+// See LICENSE.txt for the full license, or <https://www.gnu.org/licenses/>.
+
 using EFT.Settings.Graphics;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -11,6 +19,9 @@ namespace AOSix.Source
     internal class AoRenderer : MonoBehaviour
     {
         public static ESSAOMode Mode = ESSAOMode.HighQuality;
+        // The scope's camera (OpticComponentUpdater's): its AO follows "AO In Scopes" as well
+        public bool Scope;
+        private bool _saidScope;
 
         private const int PassDepth0 = 0, PassDown = 1, PassTrace = 2, PassBlurH = 3, PassBlurV = 4,
                           PassApply = 5, PassApplyLdr = 6, PassDebug = 7;
@@ -48,6 +59,11 @@ namespace AOSix.Source
         // TraceSix 0.24.86+: the frame in which its ray-traced light lit the picture (its RT camera sets it)
         private static readonly int IdRtLitFrame = Shader.PropertyToID("_GiRtLitFrame");
         private static int _rtLit = -1, _rtLitLines;   // as _voxelLit: the reach switch, logged a few times a session
+        // TraceSix's Fine Voxel AO: the frame it last shaded the picture; its copy's box (_GiAoBox / _GiAoFade) is read by the shader
+        private static readonly int IdFineAoFrame = Shader.PropertyToID("_GiFineAoFrame");
+        private static readonly int IdFine = Shader.PropertyToID("_AOSix_Fine");
+        private static readonly int IdViewToWorld = Shader.PropertyToID("_AOSix_ViewToWorld");
+        private static int _fineLit = -1, _fineLitLines;
         private static int _voxelLit = -1;       // -1 not known yet, 0 / 1 = as last logged
         private static int _voxelLitLines;       // that line, at most a few times a session
 
@@ -159,8 +175,8 @@ namespace AOSix.Source
 
         private void OnPreRender()
         {
-            if (!AoConfig.Enabled.Value || Mode == ESSAOMode.Off || _cam.actualRenderingPath != RenderingPath.DeferredShading
-                || !EnsureMaterial())
+            if (!AoConfig.Enabled.Value || Mode == ESSAOMode.Off || (Scope && !AoConfig.Scopes.Value)
+                || _cam.actualRenderingPath != RenderingPath.DeferredShading || !EnsureMaterial())
             {
                 Detach();
                 return;
@@ -198,6 +214,12 @@ namespace AOSix.Source
 
             SetGlobals(gi);
             KeepLast();
+            if (Scope && !_saidScope)
+            {
+                _saidScope = true;
+                Plugin.MyLog.LogInfo("[AOSix] AO in the scope's picture too ('" + _cam.name + "', " + _cam.pixelWidth + "x" + _cam.pixelHeight
+                    + (hdr ? ", HDR" : ", LDR") + ").");
+            }
         }
 
         private static bool EnsureMaterial()
@@ -364,6 +386,20 @@ namespace AOSix.Source
                 Plugin.MyLog.LogInfo("[AOSix] AO reach " + radius.ToString("0.##") + " m: " + (rt
                     ? "TraceSix's ray-traced light lights the picture (Radius Under Ray-Traced GI)."
                     : "Radius."));
+            }
+            // Where TraceSix's Fine Voxel AO shades (round the camera, fading out with its copy of the world), it has the
+            // larger reach: the AO reaches Radius Under Ray-Traced GI there, per pixel by the same weight (AOSix.shader FineAoShare).
+            float fineAt = Shader.GetGlobalFloat(IdFineAoFrame);
+            bool fine = !rt && fineAt > 0f && Time.frameCount - fineAt <= 2f;
+            float fineRadius = Mathf.Min(radius, AoConfig.RtRadius.Value);
+            Shader.SetGlobalVector(IdFine, new Vector4(fine ? 1f : 0f, fineRadius, Mathf.Min(AoConfig.BounceRadius.Value, fineRadius), 0f));
+            Shader.SetGlobalMatrix(IdViewToWorld, view.inverse);
+            if ((fine ? 1 : 0) != _fineLit && _fineLitLines++ < 6)
+            {
+                _fineLit = fine ? 1 : 0;
+                Plugin.MyLog.LogInfo("[AOSix] " + (fine
+                    ? "TraceSix's Fine Voxel AO shades round the camera: the AO reaches " + fineRadius.ToString("0.##") + " m there (Radius Under Ray-Traced GI), " + radius.ToString("0.##") + " m further out."
+                    : "No Fine Voxel AO from TraceSix: the AO reaches " + radius.ToString("0.##") + " m everywhere."));
             }
             Shader.SetGlobalVector(IdUVToView, new Vector4(2f / proj.m00, 2f / proj.m11,
                 (proj.m02 - 1f) / proj.m00, (proj.m12 - 1f) / proj.m11));

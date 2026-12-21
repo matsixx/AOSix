@@ -91,4 +91,13 @@ The AO shaders ship compiled in the `aosix` bundle in each release. Their source
 
 ## License
 
-The code in this repository is licensed under the GNU General Public License v3.0. See `LICENSE.txt`.
+Copyright (C) 2026 matsix
+
+The code in this repository is free software: you can redistribute it and/or modify it under the terms of the GNU
+General Public License version 3 as published by the Free Software Foundation.
+
+It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with it in `LICENSE.txt`. If not, see
+<https://www.gnu.org/licenses/>.

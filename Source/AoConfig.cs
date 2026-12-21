@@ -1,3 +1,11 @@
+// AOSix - ambient occlusion for Single Player Tarkov
+// Copyright (C) 2026 matsix
+//
+// This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+// License version 3 as published by the Free Software Foundation. It is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+// See LICENSE.txt for the full license, or <https://www.gnu.org/licenses/>.
+
 using BepInEx.Configuration;
 
 namespace AOSix.Source
@@ -15,6 +23,7 @@ namespace AOSix.Source
         public static ConfigEntry<float> MinStep;
         public static ConfigEntry<float> MaxDistance;
         public static ConfigEntry<bool> OccludeCustomAmbient;
+        public static ConfigEntry<bool> Scopes;
         public static ConfigEntry<bool> Bounce;
         public static ConfigEntry<float> BounceStrength;
         public static ConfigEntry<float> BounceRadius;
@@ -51,7 +60,8 @@ namespace AOSix.Source
             RtRadius = cfg.Bind(g, "Radius Under Ray-Traced GI", 0.25f, new ConfigDescription(
                 "The reach used instead of Radius while TraceSix's ray-traced light lights the picture (TraceSix's Ambient " +
                 "Occlusion = ScreenSpace lays this AO on it). Its rays already shade corners and walls; past a short " +
-                "reach the AO would darken them twice. This is for the contact detail the rays are too coarse for.",
+                "reach the AO would darken them twice. This is for the contact detail the rays are too coarse for. " +
+                "Also used round you where TraceSix's Fine Voxel AO shades (fading to Radius further out), for the same reason.",
                 new AcceptableValueRange<float>(0.05f, 2f)));
             Thickness = cfg.Bind(g, "Thickness", 0.5f, new ConfigDescription(
                 "How thick an occluder is assumed to be, in meters. Lower lets light pass behind thin things " +
@@ -72,6 +82,10 @@ namespace AOSix.Source
             OccludeCustomAmbient = cfg.Bind(g, "Occlude Custom Ambient", true,
                 "EFT adds its sky ambient in a late pass that ignores AO, which washes the AO out. On = that " +
                 "ambient is occluded too. Off = the game's original pass (for comparison).");
+            Scopes = cfg.Bind(g, "AO In Scopes", true,
+                "The picture seen through a scope gets the AO too, so it is shaded like what is around it. Costs one " +
+                "more AO pass while aiming through a scope (its picture is smaller than the screen). Off = the scope's " +
+                "picture without it.");
 
             const string b = "2. Bounce Light";
             Bounce = cfg.Bind(b, "Bounce Light", false,
