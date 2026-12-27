@@ -13,7 +13,7 @@ using BepInEx.Logging;
 
 namespace AOSix
 {
-    [BepInPlugin("com.matsix.aosix", "AOSix", "2.0.2")]
+    [BepInPlugin("com.matsix.aosix", "AOSix", ModVersion.Text)]
     public class Plugin : BaseUnityPlugin
     {
         public static ManualLogSource MyLog;

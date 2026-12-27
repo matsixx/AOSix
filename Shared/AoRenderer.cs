@@ -6,22 +6,20 @@
 // but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 // See LICENSE.txt for the full license, or <https://www.gnu.org/licenses/>.
 
-using EFT.Settings.Graphics;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace AOSix.Source
 {
-    // Drives the AO command buffer on the main camera. The buffer itself is static (temporaries sized off the
-    // camera, loop counts from uniforms) and only rebuilt when HDR / debug / the camera event changes; the
-    // per-eye matrices and knobs go in as globals from OnPreRender, which fires per eye in VR multipass
-    // right before that eye's render executes the buffer.
-    internal class AoRenderer : MonoBehaviour
+    // The AO passes and their numbers, the same in both SPT versions. Which camera they run on and when is in
+    // SPT41/AoRenderer.Camera.cs and SPT50/AoRenderer.Camera.cs.
+    // The command buffer itself is static (temporaries sized off the camera, loop counts from uniforms) and only rebuilt
+    // when HDR / debug / the size changes; the per-eye matrices and knobs go in as globals right before that camera's
+    // render executes the buffer.
+    internal partial class AoRenderer
     {
-        public static ESSAOMode Mode = ESSAOMode.HighQuality;
-        // The scope's camera (OpticComponentUpdater's): its AO follows "AO In Scopes" as well
-        public bool Scope;
-        private bool _saidScope;
+        // The game's own AO setting
+        public static AoQuality Mode = AoQuality.HighQuality;
 
         private const int PassDepth0 = 0, PassDown = 1, PassTrace = 2, PassBlurH = 3, PassBlurV = 4,
                           PassApply = 5, PassApplyLdr = 6, PassDebug = 7;
@@ -89,16 +87,8 @@ namespace AOSix.Source
         private Matrix4x4 _prevView, _prevProj;
         private int _lastGiFrame;
         private bool _attached;
-        private CameraEvent _evt;
         private int _builtKey = -1;
-        private float _nextOrderCheck, _nextLog;
-
-        private void Awake()
-        {
-            _cam = GetComponent<Camera>();
-        }
-
-        private void OnDisable() => Detach();
+        private float _nextLog;
 
         private void OnDestroy()
         {
@@ -113,7 +103,7 @@ namespace AOSix.Source
             if (_aoFinal != null)
             {
                 _aoFinal.Release();
-                Destroy(_aoFinal);
+                Object.Destroy(_aoFinal);
                 _aoFinal = null;
             }
         }
@@ -124,7 +114,7 @@ namespace AOSix.Source
             if (_aoFinal != null && (_aoFinal.width != w || _aoFinal.height != h))
             {
                 _aoFinal.Release();
-                Destroy(_aoFinal);
+                Object.Destroy(_aoFinal);
                 _aoFinal = null;
             }
             if (_aoFinal == null)
@@ -168,58 +158,9 @@ namespace AOSix.Source
 
         private void ReleaseGiTextures()
         {
-            if (_giFinal != null) { _giFinal.Release(); Destroy(_giFinal); _giFinal = null; }
-            if (_giSrc != null) { _giSrc.Release(); Destroy(_giSrc); _giSrc = null; }
+            if (_giFinal != null) { _giFinal.Release(); Object.Destroy(_giFinal); _giFinal = null; }
+            if (_giSrc != null) { _giSrc.Release(); Object.Destroy(_giSrc); _giSrc = null; }
             _haveHistory = false;
-        }
-
-        private void OnPreRender()
-        {
-            if (!AoConfig.Enabled.Value || Mode == ESSAOMode.Off || (Scope && !AoConfig.Scopes.Value)
-                || _cam.actualRenderingPath != RenderingPath.DeferredShading || !EnsureMaterial())
-            {
-                Detach();
-                return;
-            }
-
-            if ((_cam.depthTextureMode & DepthTextureMode.Depth) == 0)
-                _cam.depthTextureMode |= DepthTextureMode.Depth;
-
-            bool deferredReflections = GraphicsSettings.GetShaderMode(BuiltinShaderType.DeferredReflections) != BuiltinShaderMode.Disabled;
-            CameraEvent evt = deferredReflections ? CameraEvent.BeforeReflections : CameraEvent.BeforeLighting;
-            bool hdr = _cam.allowHDR;
-            bool debug = AoConfig.ShowAO.Value && hdr;
-            // Bounce light needs last frame's image of the SAME eye; VR multipass would need one per eye.
-            bool gi = AoConfig.Bounce.Value && GiAvailable && !debug && !_cam.stereoEnabled;
-            EnsureAoTexture();
-            if (gi) EnsureGiTextures(); else ReleaseGiTextures();
-            int key = (hdr ? 1 : 0) | (debug ? 2 : 0) | (gi ? 4 : 0) | ((int)evt << 3);
-            if (key != _builtKey || !_attached)
-            {
-                Detach();
-                Build(hdr, debug, gi);
-                _evt = evt;
-                _cam.AddCommandBuffer(_evt, _cb);
-                _cam.AddCommandBuffer(CameraEvent.AfterEverything, _cbEnd);
-                if (gi)
-                {
-                    // After the opaque scene, sky and ambient; before fog and reflections are composited.
-                    _cam.AddCommandBuffer(CameraEvent.BeforeImageEffectsOpaque, _cbCapture);
-                    _captureAttached = true;
-                    _haveHistory = false;
-                }
-                _attached = true;
-                _builtKey = key;
-            }
-
-            SetGlobals(gi);
-            KeepLast();
-            if (Scope && !_saidScope)
-            {
-                _saidScope = true;
-                Plugin.MyLog.LogInfo("[AOSix] AO in the scope's picture too ('" + _cam.name + "', " + _cam.pixelWidth + "x" + _cam.pixelHeight
-                    + (hdr ? ", HDR" : ", LDR") + ").");
-            }
         }
 
         private static bool EnsureMaterial()
@@ -235,19 +176,6 @@ namespace AOSix.Source
             Plugin.MyLog.LogInfo("[AOSix] Bounce light passes " + (GiAvailable ? "found."
                 : "not in this bundle (bounce light unavailable until the aosix bundle is rebuilt)."));
             return true;
-        }
-
-        private void Detach()
-        {
-            if (_attached && _cam != null && _cb != null)
-            {
-                _cam.RemoveCommandBuffer(_evt, _cb);
-                _cam.RemoveCommandBuffer(CameraEvent.AfterEverything, _cbEnd);
-            }
-            if (_captureAttached && _cam != null && _cbCapture != null)
-                _cam.RemoveCommandBuffer(CameraEvent.BeforeImageEffectsOpaque, _cbCapture);
-            _captureAttached = false;
-            _attached = false;
         }
 
         private void Build(bool hdr, bool debug, bool gi)
@@ -321,13 +249,13 @@ namespace AOSix.Source
 
             if (debug)
             {
-                var mrt = new RenderTargetIdentifier[] { BuiltinRenderTextureType.GBuffer0, BuiltinRenderTextureType.GBuffer1, BuiltinRenderTextureType.CameraTarget };
+                TargetArray mrt = new RenderTargetIdentifier[] { BuiltinRenderTextureType.GBuffer0, BuiltinRenderTextureType.GBuffer1, BuiltinRenderTextureType.CameraTarget };
                 cb.SetRenderTarget(mrt, mrt[0]);
                 cb.DrawProcedural(Matrix4x4.identity, _mat, PassDebug, MeshTopology.Triangles, 3);
             }
             else if (hdr)
             {
-                var mrt = new RenderTargetIdentifier[] { BuiltinRenderTextureType.GBuffer0, BuiltinRenderTextureType.CameraTarget };
+                TargetArray mrt = new RenderTargetIdentifier[] { BuiltinRenderTextureType.GBuffer0, BuiltinRenderTextureType.CameraTarget };
                 cb.SetRenderTarget(mrt, mrt[0]);
                 cb.DrawProcedural(Matrix4x4.identity, _mat, PassApply, MeshTopology.Triangles, 3);
             }
@@ -346,7 +274,7 @@ namespace AOSix.Source
             // _AOSix_AOFinal is valid from here to the end of this camera's render (the Custom Ambient pass at
             // AfterLighting reads it, gated on this flag; _cbEnd clears it).
             cb.SetGlobalFloat(IdActive, 1f);
-            cb.SetRenderTarget(default(RenderTexture));   // as Amplify's deferred path (proven in VR + flat)
+            EngineCalls.ResetTarget(cb);
         }
 
         private static void Draw(CommandBuffer cb, int target, int pass)
@@ -360,7 +288,7 @@ namespace AOSix.Source
             // VR eye frustums are off-axis (m02/m12 nonzero, opposite per eye); the stereo getters give this
             // eye's (the per-eye fix Amplify needed against AO swimming between eyes).
             Matrix4x4 proj, view;
-            if (_cam.stereoEnabled)
+            if (EngineCalls.IsStereo(_cam))
             {
                 var eye = _cam.stereoActiveEye == Camera.MonoOrStereoscopicEye.Right
                     ? Camera.StereoscopicEye.Right : Camera.StereoscopicEye.Left;
@@ -377,7 +305,7 @@ namespace AOSix.Source
             float maxDist = AoConfig.MaxDistance.Value;
             // While TraceSix's ray-traced light lights the picture, the AO is laid on that (its rays shade corners and walls
             // already): it reaches only Radius Under Ray-Traced GI, the contact detail they are too coarse for.
-            float rtLitAt = Shader.GetGlobalFloat(IdRtLitFrame);
+            float rtLitAt = EngineCalls.GlobalFloat(IdRtLitFrame);
             bool rt = rtLitAt > 0f && Time.frameCount - rtLitAt <= 2f;
             float radius = rt ? AoConfig.RtRadius.Value : AoConfig.Radius.Value;
             if ((rt ? 1 : 0) != _rtLit && _rtLitLines++ < 6)
@@ -389,7 +317,7 @@ namespace AOSix.Source
             }
             // Where TraceSix's Fine Voxel AO shades (round the camera, fading out with its copy of the world), it has the
             // larger reach: the AO reaches Radius Under Ray-Traced GI there, per pixel by the same weight (AOSix.shader FineAoShare).
-            float fineAt = Shader.GetGlobalFloat(IdFineAoFrame);
+            float fineAt = EngineCalls.GlobalFloat(IdFineAoFrame);
             bool fine = !rt && fineAt > 0f && Time.frameCount - fineAt <= 2f;
             float fineRadius = Mathf.Min(radius, AoConfig.RtRadius.Value);
             Shader.SetGlobalVector(IdFine, new Vector4(fine ? 1f : 0f, fineRadius, Mathf.Min(AoConfig.BounceRadius.Value, fineRadius), 0f));
@@ -423,7 +351,7 @@ namespace AOSix.Source
                 // flat sky ambient that extra is the point (Bounce Radius, 3 m: the only bounce there is). With
                 // TraceSix lighting the picture those surfaces' light is already in its voxel light, and adding it
                 // again counted it twice: in a room with every wall within 3 m, most of the indirect light.
-                float lit = Shader.GetGlobalFloat(IdVoxelLitFrame);
+                float lit = EngineCalls.GlobalFloat(IdVoxelLitFrame);
                 bool voxel = lit > 0f && Time.frameCount - lit <= 2f;
                 float reach = voxel ? Mathf.Min(AoConfig.BounceRadius.Value, radius) : AoConfig.BounceRadius.Value;
                 if ((voxel ? 1 : 0) != _voxelLit && _voxelLitLines++ < 6)
@@ -446,53 +374,42 @@ namespace AOSix.Source
             if (AoConfig.Debug.Value && Time.unscaledTime >= _nextLog)
             {
                 _nextLog = Time.unscaledTime + 5f;
+#if SPT41
                 var names = new System.Text.StringBuilder();
                 foreach (var b in _cam.GetCommandBuffers(_evt)) names.Append(b.name).Append(" | ");
                 Plugin.MyLog.LogInfo($"[AOSix] mode={Mode} slices={slices} steps={steps} colored={colored} " +
                     $"hdr={_cam.allowHDR} eye={_cam.stereoActiveEye} px={_cam.pixelWidth}x{_cam.pixelHeight} bounce={gi} " +
                     $"evt={_evt}: {names}");
+#else
+                Plugin.MyLog.LogInfo($"[AOSix] mode={Mode} slices={slices} steps={steps} colored={colored} " +
+                    $"hdr={_cam.allowHDR} eye={_cam.stereoActiveEye} px={_cam.pixelWidth}x{_cam.pixelHeight} bounce={gi} " +
+                    $"order: {BufferOrder()}");
+#endif
             }
         }
 
         // Slices x steps-per-side. The 4x4 noise tile + blur turn these into 16x the directions.
-        private static void Quality(ESSAOMode m, out int slices, out int steps, out bool colored)
+        private static void Quality(AoQuality m, out int slices, out int steps, out bool colored)
         {
-            colored = m == ESSAOMode.ColoredHighestQuality;
+            colored = m == AoQuality.ColoredHighestQuality;
             switch (m)
             {
-                case ESSAOMode.FastestPerformance: slices = 1; steps = 4; break;
-                case ESSAOMode.FastPerformance: slices = 2; steps = 4; break;
-                case ESSAOMode.HighQuality: slices = 2; steps = 6; break;
+                case AoQuality.FastestPerformance: slices = 1; steps = 4; break;
+                case AoQuality.FastPerformance: slices = 2; steps = 4; break;
+                case AoQuality.HighQuality: slices = 2; steps = 6; break;
                 default: slices = 3; steps = 8; break;   // Highest / Colored Highest
             }
         }
 
         // Bounce light at half res: slices x steps-per-side over its own (larger) radius.
-        private static void GiQuality(ESSAOMode m, out int slices, out int steps)
+        private static void GiQuality(AoQuality m, out int slices, out int steps)
         {
             switch (m)
             {
-                case ESSAOMode.FastestPerformance: slices = 1; steps = 6; break;
-                case ESSAOMode.FastPerformance: slices = 2; steps = 6; break;
-                case ESSAOMode.HighQuality: slices = 2; steps = 8; break;
+                case AoQuality.FastestPerformance: slices = 1; steps = 6; break;
+                case AoQuality.FastPerformance: slices = 2; steps = 6; break;
+                case AoQuality.HighQuality: slices = 2; steps = 8; break;
                 default: slices = 3; steps = 10; break;
-            }
-        }
-
-        // Run after every other buffer at our event, so the AO sees the finished GBuffer: EFT injects water
-        // (and GPU Instancer its data) at BeforeReflections too, and buffers there run in the order they were
-        // added. This replaces the old "re-enable AO 3s into the raid" winter-grass workaround.
-        private void KeepLast()
-        {
-            if (Time.unscaledTime < _nextOrderCheck) return;
-            _nextOrderCheck = Time.unscaledTime + 1f;
-            CommandBuffer[] list = _cam.GetCommandBuffers(_evt);
-            if (list.Length > 0 && list[list.Length - 1] != _cb)
-            {
-                _cam.RemoveCommandBuffer(_evt, _cb);
-                _cam.AddCommandBuffer(_evt, _cb);
-                if (AoConfig.Debug.Value)
-                    Plugin.MyLog.LogInfo($"[AOSix] Re-ordered to run last at {_evt} (after {list[list.Length - 1].name})");
             }
         }
     }

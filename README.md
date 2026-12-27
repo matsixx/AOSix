@@ -16,11 +16,11 @@ Support my work on Ko-fi: https://ko-fi.com/matsix
 
 ## Requirements
 
-- SPT 4.1.
+- SPT 4.1 or SPT 5.0. Each has its own download.
 
 ## Install
 
-1. Extract the release into your SPT folder. You should end up with:
+1. Extract the release for your SPT version into your SPT folder. You should end up with:
    ```
    BepInEx/plugins/AOSix/AOSix.dll
    BepInEx/plugins/AOSix/Assets/aosix
@@ -71,10 +71,16 @@ The Debug section has an AO-only view.
 ## Building from source
 
 ```sh
-dotnet build AOSix.csproj -c Release
+dotnet build AOSix.sln -c Release
 ```
 
-The project references the game's DLLs from a local `libs/` folder that isn't in the repository. Copy these
+This builds both versions: `bin/Release/SPT41/AOSix.dll` and `bin/Release/SPT50/AOSix.dll`. `Shared` holds the code both use,
+`SPT41` and `SPT50` what differs. Nothing is copied into a game unless you add `-p:DeployMod=true`.
+
+The SPT 5.0 project reads its references from the SPT 5.0 folder set as `GameFolder` in `SPT50/AOSix.SPT50.csproj`. Start
+that game once first.
+
+The SPT 4.1 project references the game's DLLs from a local `libs/` folder that isn't in the repository. Copy these
 into it from your SPT install:
 
 - From `EscapeFromTarkov_Data/Managed`: `Assembly-CSharp.dll`, `Comfort.dll`, `Comfort.Unity.dll`, `UnityEngine.dll`, `UnityEngine.CoreModule.dll`, `UnityEngine.AssetBundleModule.dll`

@@ -38,10 +38,10 @@ namespace AOSix.Source
                 Plugin.MyLog.LogError("[AOSix] Failed to load " + path + " - AO disabled.");
                 return false;
             }
-            foreach (Shader s in _bundle.LoadAllAssets<Shader>())
+            foreach (Shader shader in EngineCalls.LoadShaders(_bundle))
             {
-                if (s.name == "Hidden/AOSix/GTAO") Gtao = s;
-                else if (s.name == "Hidden/AOSix/ScreenAmbient") ScreenAmbient = s;
+                if (shader.name == "Hidden/AOSix/GTAO") Gtao = shader;
+                else if (shader.name == "Hidden/AOSix/ScreenAmbient") ScreenAmbient = shader;
             }
             if (Gtao == null || !Gtao.isSupported)
             {
